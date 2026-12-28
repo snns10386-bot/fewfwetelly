@@ -1,0 +1,52 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+      - name: Set up project
+        run: |
+          f=$(find . -name 'TellyBridgeClient*.java' | head -n1)
+          d=src/main/java/com/example/tellybridge
+          mkdir -p $d src/main/resources
+          [ "$f" -ef $d/TellyBridgeClient.java ] || cp "$f" $d/TellyBridgeClient.java
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+            repositories {
+              maven { url = 'https://maven.fabricmc.net/' }
+              gradlePluginPortal()
+            }
+          }
+          rootProject.name = 'tellybridge'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' }
+          dependencies {
+            minecraft 'com.mojang:minecraft:26.3'
+            implementation 'net.fabricmc:fabric-loader:0.19.5'
+            implementation 'net.fabricmc.fabric-api:fabric-api:0.167.0+26.3'
+          }
+          EOF
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "tellybridge",
+            "version": "1.0.0",
+            "environment": "client",
+            "entrypoints": { "client": ["com.example.tellybridge.TellyBridgeClient"] },
+            "depends": { "minecraft": "26.3", "fabric-api": "*" }
+          }
+          EOF
+      - run: gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tellybridge-jar
+          path: build/libs/*.jar
